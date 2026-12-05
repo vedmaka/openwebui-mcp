@@ -103,9 +103,9 @@ jobs:
 
   docker:
     name: Build & push CLI image (GHCR)
-    # Same release path as publishing: master, v* tag, or manual dispatch,
-    # gated on lint + test having passed.
+    # Build PR and release images after lint and tests pass
     if: >-
+      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
       (github.ref == 'refs/heads/master' ||
        startsWith(github.ref, 'refs/tags/v'))
@@ -129,39 +129,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # actions/setup-python v7.0.0 (node24)
-      - if: github.ref == 'refs/heads/master'
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: "3.13"
-      - name: Read project version
-        id: version
-        if: github.ref == 'refs/heads/master'
-        run: |
-          python - <<'PY'
-          import os
-          import tomllib
-
-          with open("pyproject.toml", "rb") as project:
-              version = tomllib.load(project)["project"]["version"]
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print(f"version={version}", file=output)
-          PY
       # docker/metadata-action v6.2.0 - derive tags + labels
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        env:
+          # Tag previews by PR head SHA while building the tested merge commit
+          DOCKER_METADATA_PR_HEAD_SHA: "true"
         with:
           images: ghcr.io/vedmaka/openwebui-mcp
-          # Only master gets latest and the project version with the full SHA
           flavor: latest=false
-          tags: >-
-            type=sha,format=long
-
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
-
-            type=semver,pattern={{version}},prefix=v,suffix=-${{ github.sha }},
-            value=${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/master' }}
+          tags: |
+            type=ref,event=pr,suffix=-{{date 'YYYYMMDD'}}-{{sha}}
+            type=sha,format=short,prefix={{date 'YYYYMMDD'}}-,enable=${{ github.event_name != 'pull_request' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          labels: |
+            org.opencontainers.image.revision={{sha}}
       # docker/build-push-action v7.3.0
       - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
