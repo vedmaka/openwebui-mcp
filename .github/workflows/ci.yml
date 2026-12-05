@@ -129,15 +129,39 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # actions/setup-python v7.0.0 (node24)
+      - if: github.ref == 'refs/heads/master'
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.13"
+      - name: Read project version
+        id: version
+        if: github.ref == 'refs/heads/master'
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+
+          with open("pyproject.toml", "rb") as project:
+              version = tomllib.load(project)["project"]["version"]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"version={version}", file=output)
+          PY
       # docker/metadata-action v6.2.0 - derive tags + labels
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
         with:
           images: ghcr.io/vedmaka/openwebui-mcp
-          tags: |
+          # Only master gets latest and the project version with the full SHA
+          flavor: latest=false
+          tags: >-
             type=sha,format=long
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
+
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
+
+            type=semver,pattern={{version}},prefix=v,suffix=-${{ github.sha }},
+            value=${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/master' }}
       # docker/build-push-action v7.3.0
       - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
