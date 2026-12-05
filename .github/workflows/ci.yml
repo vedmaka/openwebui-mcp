@@ -139,9 +139,11 @@ jobs:
           images: ghcr.io/vedmaka/openwebui-mcp
           flavor: latest=false
           tags: |
-            type=sha,format=short,prefix=pr-,enable=${{ github.event_name == 'pull_request' }}
-            type=sha,format=short,prefix=,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-            type=raw,value=latest,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+            type=sha,format=short,prefix=pr-{{date 'YYYYMMDD'}}-,enable=${{ github.event_name == 'pull_request' }}
+            type=sha,format=short,prefix={{date 'YYYYMMDD'}}-,enable=${{ github.event_name != 'pull_request' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          labels: |
+            org.opencontainers.image.revision={{sha}}
       # docker/build-push-action v7.3.0
       - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
